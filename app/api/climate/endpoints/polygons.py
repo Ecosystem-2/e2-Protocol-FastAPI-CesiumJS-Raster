@@ -151,7 +151,7 @@ def _generate_pixels_csv(assets: dict, polygons: list) -> Response:
                     
                     writer.writerow([
                         asset_id,
-                        asset.filename or "",
+                        asset.original_name or "",
                         poly_idx,
                         f"{lon:.6f}",
                         f"{lat:.6f}",
@@ -233,7 +233,7 @@ def _generate_pixels_json(assets: dict, polygons: list) -> Response:
         results[asset_id] = {
             "indexType": asset.index_type,
             "units": asset.units,
-            "filename": asset.filename,
+            "filename": asset.original_name,
             "metadata": {
                 "timeRange": asset.time_range.model_dump(by_alias=True) if asset.time_range else None,
             },
@@ -308,7 +308,7 @@ async def query_polygons_stats(
             "indexType": asset.index_type,
             "units": asset.units,
             "metadata": {
-                "filename": asset.filename,
+                "filename": asset.original_name,
                 "timeRange": asset.time_range.model_dump(by_alias=True) if asset.time_range else None,
             },
             "polygons": polygon_results

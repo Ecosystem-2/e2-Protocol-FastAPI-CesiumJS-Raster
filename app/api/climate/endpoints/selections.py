@@ -131,7 +131,7 @@ def _build_polygon_with_stats(
                 max=stats.get("max"),
                 mean=stats.get("mean"),
                 std=stats.get("std"),
-                asset_filename=asset.filename,
+                asset_filename=asset.original_name,
                 time_range=asset.time_range
             ))
         except Exception as exc:
