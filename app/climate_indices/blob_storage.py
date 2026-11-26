@@ -12,6 +12,7 @@ import os
 import pathlib
 import uuid
 from typing import Optional
+from urllib.parse import quote
 
 from app.core.logging import get_logger
 
@@ -25,11 +26,23 @@ def _env_flag_enabled(name: str, *, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _to_vsigs_uri(uri: str) -> str:
-    """Convert gs://bucket/path to GDAL's /vsigs/bucket/path URI."""
-    if uri.startswith("gs://"):
-        return "/vsigs/" + uri.removeprefix("gs://")
-    return uri
+def to_gdal_path(uri: str) -> str:
+    """Convert gs://bucket/path to the path GDAL should open.
+
+    GDAL's /vsigs/ always talks to real Google and ignores STORAGE_EMULATOR_HOST,
+    so under the emulator the object is read over /vsicurl/ from the JSON API's
+    media URL instead. fake-gcs-server serves Range requests there, which is how
+    GDAL reads a COG. Without the emulator this is /vsigs/ as before.
+    """
+    if not uri.startswith("gs://"):
+        return uri
+    bucket, _, name = uri.removeprefix("gs://").partition("/")
+    emulator = os.getenv("STORAGE_EMULATOR_HOST")
+    if not emulator:
+        return f"/vsigs/{bucket}/{name}"
+    if "://" not in emulator:
+        emulator = f"http://{emulator}"
+    return f"/vsicurl/{emulator.rstrip('/')}/storage/v1/b/{quote(bucket, safe='')}/o/{quote(name, safe='')}?alt=media"
 
 
 def _clear_gdal_vsi_cache() -> None:
@@ -92,7 +105,7 @@ def _log_rasterio_visibility(uri: str) -> None:
     try:
         import rasterio  # type: ignore
 
-        vsi_uri = _to_vsigs_uri(uri)
+        vsi_uri = to_gdal_path(uri)
         logger.info(
             "GDAL/rasterio visibility probe starting: uri=%s vsi_uri=%s "
             "rasterio=%s gdal_version=%s GDAL_DISABLE_READDIR_ON_OPEN=%s VSI_CACHE=%s",
