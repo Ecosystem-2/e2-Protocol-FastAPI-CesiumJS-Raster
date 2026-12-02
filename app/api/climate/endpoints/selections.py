@@ -114,7 +114,7 @@ def _build_polygon_with_stats(
     polygon_geojson = polygon_geom.model_dump()
     
     for asset_id in asset_ids:
-        asset, resolved_id = _resolve_asset(asset_id, asset_repo)
+        asset, _ = _resolve_asset(asset_id, asset_repo)
         if not asset:
             logger.warning("Asset not found during selection save: %s", asset_id)
             continue
@@ -123,7 +123,7 @@ def _build_polygon_with_stats(
             stats = zonal_stats_from_cog(asset.storage.cog.uri, polygon_geojson)
 
             statistics.append(SelectionStatistics(
-                asset_ref=resolved_id,  # Always store MongoDB ObjectId
+                asset_ref=asset.raster_id,  # The v1 schema wants the rasterID GUID, not the ObjectId
                 index_type=asset.index_type,
                 units=asset.units,
                 count=stats["count"],

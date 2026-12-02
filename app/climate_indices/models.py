@@ -212,7 +212,7 @@ class SelectionStatistics(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, populate_by_name=True)
 
-    asset_ref: str = Field(..., alias="assetRef", description="MongoDB ObjectId reference to the asset")
+    asset_ref: str = Field(..., alias="assetRef", description="rasterID (GUID) of the asset")
     index_type: str = Field(..., alias="indexType", description="Climate index type (ppet, wbgt, etc.)")
     units: Optional[str] = Field(default=None)
 
