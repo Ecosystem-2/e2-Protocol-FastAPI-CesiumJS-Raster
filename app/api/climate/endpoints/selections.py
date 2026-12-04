@@ -14,6 +14,7 @@ from fastapi import APIRouter, Form, HTTPException, Path, Query, status
 from fastapi.responses import Response, JSONResponse
 
 from app.climate_indices import (
+    TimeRange,
     PolygonSelectionRecord,
     PolygonGeometry,
     SelectionStatistics,
@@ -146,6 +147,26 @@ def _build_polygon_with_stats(
     )
 
 
+def _selection_metric_and_range(polygons: list[PolygonWithStatistics]) -> tuple[str, Optional[TimeRange]]:
+    """Return the selection's one metric and the span of its assets' time ranges.
+
+    Ranges are expected to differ (baseline vs future periods), so they are widened, not refused.
+    """
+    stats = [s for p in polygons for s in p.statistics]
+    index_types = sorted({s.index_type for s in stats})
+    if len(index_types) != 1:
+        detail = (
+            f"A selection can only hold one metric: {', '.join(index_types)}"
+            if index_types else "No valid statistics computed for provided assets and polygons"
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    starts = [s.time_range.start for s in stats if s.time_range and s.time_range.start]
+    ends = [s.time_range.end for s in stats if s.time_range and s.time_range.end]
+    time_range = TimeRange(start=min(starts, default=None), end=max(ends, default=None))
+    return index_types[0], time_range if (starts or ends) else None
+
+
 # %% ============================================================================
 # Endpoints
 # ============================================================================
@@ -204,6 +225,9 @@ async def save_selection(
             detail="No valid statistics computed for provided assets and polygons"
         )
 
+    # Refuses mixed metrics before anything is written
+    index_type, time_range = _selection_metric_and_range(polygons_with_stats)
+
     # Build and save PolygonSelectionRecord
     record = PolygonSelectionRecord(
         selection_id=selection_id,
@@ -214,6 +238,8 @@ async def save_selection(
         title=title,
         description=description,
         tags=tag_list,
+        index_type=index_type,
+        time_range=time_range,
         polygons=polygons_with_stats,
     )
     

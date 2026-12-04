@@ -264,6 +264,10 @@ class PolygonSelectionRecord(BaseModel):
     description: Optional[str] = Field(default=None, max_length=2000)
     tags: List[str] = Field(default_factory=list, description="User-defined tags for categorisation")
 
+    # One metric per selection; the time range spans every asset's range
+    index_type: Optional[str] = Field(default=None, alias="indexType", description="The single metric across all statistics")
+    time_range: Optional[TimeRange] = Field(default=None, alias="timeRange", description="Earliest start to latest end across the assets")
+
     # Polygons with bundled geometry, centroid, and statistics
     polygons: List[PolygonWithStatistics] = Field(
         default_factory=list,
