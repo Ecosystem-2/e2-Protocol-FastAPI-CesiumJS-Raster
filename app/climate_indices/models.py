@@ -38,10 +38,12 @@ class StorageInfo(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, populate_by_name=True)
 
-    kind: Literal["local", "gridfs", "s3", "gcs", "unknown"] = "unknown"
     uri: str = Field(..., description="Location of the stored blob (path, URL, or key).")
-    checksum: Optional[str] = Field(default=None, description="Checksum of the stored payload.")
+    type: str = Field(default="image/tiff", description="Media type, as the v1 migration maps it.")
+    checksum: Optional[str] = Field(default=None, description="Multihash of the stored payload: 1220 + SHA-256 hex.")
     size_bytes: Optional[int] = Field(default=None, alias="sizeBytes", description="Size of the stored payload in bytes.")
+    crs: Optional[str] = Field(default=None, description="Authority code, e.g. EPSG:4326.")
+    crs_wkt: Optional[str] = Field(default=None, alias="crsWKT", description="CRS represented as WKT.")
 
 
 class AssetStorage(BaseModel):
@@ -153,7 +155,8 @@ class AssetRecord(BaseModel):
     index_type: str = Field(..., alias="indexType")
     time_range: Optional[TimeRange] = Field(default=None, alias="timeRange")
     units: Optional[str] = None
-    filename: Optional[str] = None
+    title: Optional[str] = None
+    original_name: Optional[str] = Field(default=None, alias="originalName", description="Uploaded filename.")
     user_id: Optional[str] = Field(default=None, alias="userID", description="Owner user UUID for access control.")
     project_id: Optional[str] = Field(default=None, alias="projectID", description="Project UUID for grouping assets.")
     custom_group: Optional[str] = Field(default=None, alias="customGroup", description="Custom grouping identifier for organising assets.")
@@ -161,6 +164,18 @@ class AssetRecord(BaseModel):
     storage: AssetStorage
     raster: RasterSummary
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), alias="createdAt")
+
+    def to_document(self) -> Dict[str, Any]:
+        """Serialise for MongoDB in the v1 document shape.
+
+        The CRS lives on the storage entries now, and the Insight schema refuses
+        any raster key it doesn't list, so those are left out here.
+        """
+        return self.model_dump(
+            by_alias=True,
+            exclude_none=True,
+            exclude={"raster": {"epsg", "crs_wkt", "time_extent"}},
+        )
 
 
 class AssetPersistenceResult(BaseModel):
@@ -197,7 +212,7 @@ class SelectionStatistics(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, populate_by_name=True)
 
-    asset_ref: str = Field(..., alias="assetRef", description="MongoDB ObjectId reference to the asset")
+    asset_ref: str = Field(..., alias="assetRef", description="rasterID (GUID) of the asset")
     index_type: str = Field(..., alias="indexType", description="Climate index type (ppet, wbgt, etc.)")
     units: Optional[str] = Field(default=None)
 
@@ -248,6 +263,10 @@ class PolygonSelectionRecord(BaseModel):
     title: str = Field(..., min_length=1, max_length=200, description="Unique selection title")
     description: Optional[str] = Field(default=None, max_length=2000)
     tags: List[str] = Field(default_factory=list, description="User-defined tags for categorisation")
+
+    # One metric per selection; the time range spans every asset's range
+    index_type: Optional[str] = Field(default=None, alias="indexType", description="The single metric across all statistics")
+    time_range: Optional[TimeRange] = Field(default=None, alias="timeRange", description="Earliest start to latest end across the assets")
 
     # Polygons with bundled geometry, centroid, and statistics
     polygons: List[PolygonWithStatistics] = Field(

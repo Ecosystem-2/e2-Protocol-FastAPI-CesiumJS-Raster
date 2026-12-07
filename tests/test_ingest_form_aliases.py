@@ -39,8 +39,8 @@ def stub_persistence(monkeypatch: pytest.MonkeyPatch) -> list[object]:
             user_id=request.user_id,
             project_id=request.project_id,
             storage=AssetStorage(
-                raw=StorageInfo(kind="gcs", uri="gs://bucket/uploads/test.tif"),
-                cog=StorageInfo(kind="gcs", uri="gs://bucket/uploads/test.cog.tif"),
+                raw=StorageInfo(uri="gs://bucket/uploads/test.tif", type="image/tiff", crs="EPSG:4326"),
+                cog=StorageInfo(uri="gs://bucket/uploads/test.cog.tif", type="image/tiff", crs="EPSG:4326"),
             ),
             raster=RasterSummary(epsg=4326),
             replaced=False,
