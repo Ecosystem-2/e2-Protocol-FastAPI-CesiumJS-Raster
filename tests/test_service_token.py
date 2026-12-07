@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Cross-language golden vector for the Ed25519 service-token scheme.
 
 The token below was minted by Node (jose) in Insight-Express.TS-1 and is
@@ -41,6 +45,9 @@ def configured(monkeypatch):
     _config() is lru_cached, so the cache is cleared rather than the module
     reimported — reimporting would leave two copies of the cache alive.
     """
+    # Stays hob-fastapi while the service is called e2-visengine-service: the golden
+    # token's `aud` sits inside the signature, so the fixture has to address this
+    # service by the name Express used when it minted the vector.
     monkeypatch.setenv("SERVICE_NAME", "hob-fastapi")
     monkeypatch.setenv("SERVICE_TOKEN_KID", "hob-fastapi-testvector")
     monkeypatch.setenv("SERVICE_TOKEN_PRIVATE_KEY", "unused-for-verification")

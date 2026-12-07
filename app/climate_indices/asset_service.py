@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Raster ingest and persistence service."""
 
 from __future__ import annotations
@@ -47,6 +51,28 @@ def ingest_upload(source: GeoTiffSource, request: AssetIngestRequest) -> AssetIn
     return AssetIngestResult(asset=request, raster=summary)
 
 
+def build_storage(payload: BytesLike, raw_uri: str, cog_uri: str, raster: RasterSummary) -> AssetStorage:
+    """Build the raw and COG storage entries in the v1 document shape.
+
+    The .cog.tif is a copy of the raw file, so both share a checksum, size and CRS.
+    The checksum is a multihash: 1220 declares SHA-256 with a 32-byte digest.
+    """
+    checksum = "1220" + hashlib.sha256(payload).hexdigest()
+    crs = f"EPSG:{raster.epsg}" if raster.epsg else None
+
+    def entry(uri: str) -> StorageInfo:
+        return StorageInfo(
+            uri=uri,
+            type="image/tiff",
+            checksum=checksum,
+            size_bytes=len(payload),
+            crs=crs,
+            crs_wkt=raster.crs_wkt,
+        )
+
+    return AssetStorage(raw=entry(raw_uri), cog=entry(cog_uri))
+
+
 def persist_climate_index(
     payload: BytesLike,
     request: AssetIngestRequest,
@@ -62,36 +88,23 @@ def persist_climate_index(
     """
     ingest = ingest_upload(payload, request)
 
-    checksum = hashlib.sha256(payload).hexdigest()
     # Use raster_id for blob naming instead of original filename
-    # Original filename is preserved in AssetRecord.filename for reference
+    # Original filename is preserved in AssetRecord.original_name for reference
     raw_uri = blob_store.save_bytes(
         payload, blob_id=request.raster_id, suffix=".tif", content_type="image/tiff"
     )
     cog_uri = blob_store.save_bytes(
         payload, blob_id=request.raster_id, suffix=".cog.tif", content_type="image/tiff"
     )
-    storage = AssetStorage(
-        raw=StorageInfo(
-            kind=getattr(blob_store, "kind", "unknown"),
-            uri=raw_uri,
-            checksum=checksum,
-            size_bytes=len(payload),
-        ),
-        cog=StorageInfo(
-            kind=getattr(blob_store, "kind", "unknown"),
-            uri=cog_uri,
-            checksum=checksum,
-            size_bytes=len(payload),
-        ),
-    )
+    storage = build_storage(payload, raw_uri, cog_uri, ingest.raster)
 
     record = AssetRecord(
         raster_id=request.raster_id,
         index_type=request.index_type,
         time_range=request.time_range,
         units=request.units,
-        filename=request.filename,
+        title=request.filename,
+        original_name=request.filename,
         user_id=request.user_id,
         project_id=request.project_id,
         custom_group=request.custom_group,

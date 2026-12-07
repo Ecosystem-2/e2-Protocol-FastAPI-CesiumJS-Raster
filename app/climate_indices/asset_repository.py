@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """MongoDB repository for asset documents."""
 
 from __future__ import annotations
@@ -38,7 +42,9 @@ class AssetRepository:
             sparse=True
         )
         # Non-unique index on filename for search (not upsert)
+        # filename is from before the v1 field normalisation; that index is left for the post-migration clean-up
         self.collection.create_index([("filename", 1)])
+        self.collection.create_index([("originalName", 1)])
         # Index on indexType for filtering
         self.collection.create_index([("indexType", 1)])
         # Index on createdAt for sorting
@@ -49,7 +55,7 @@ class AssetRepository:
         logger.debug("Ensured indexes for assets collection")
 
     def insert_asset(self, asset: AssetRecord) -> str:
-        doc = asset.model_dump(by_alias=True, exclude_none=True)
+        doc = asset.to_document()
         result = self.collection.insert_one(doc)
         asset_id = str(result.inserted_id)
         logger.info("Inserted asset %s into MongoDB", asset_id)
@@ -67,7 +73,7 @@ class AssetRepository:
                 - asset_id: The MongoDB ObjectId as string
                 - was_replaced: True if existing record was replaced, False if newly inserted
         """
-        doc = asset.model_dump(by_alias=True, exclude_none=True)
+        doc = asset.to_document()
 
         # Only upsert by rasterID if raster_id is provided
         existing = None
@@ -88,7 +94,7 @@ class AssetRepository:
             # Insert new document
             result = self.collection.insert_one(doc)
             asset_id = str(result.inserted_id)
-            logger.info("Inserted new asset %s (raster_id: %s, filename: %s)", asset_id, asset.raster_id, asset.filename)
+            logger.info("Inserted new asset %s (raster_id: %s, originalName: %s)", asset_id, asset.raster_id, asset.original_name)
             return asset_id, False
 
     def get_asset(self, asset_id: str) -> Optional[AssetRecord]:
@@ -142,7 +148,7 @@ class AssetRepository:
         # Use MongoDB text search or regex for fuzzy matching
         search_filter = {
             "$or": [
-                {"filename": {"$regex": query, "$options": "i"}},
+                {"originalName": {"$regex": query, "$options": "i"}},
                 {"indexType": {"$regex": query, "$options": "i"}},
                 {"units": {"$regex": query, "$options": "i"}},
             ]
@@ -158,7 +164,7 @@ class AssetRepository:
 
     def get_asset_by_filename(self, filename: str) -> Optional[AssetRecord]:
         """Get asset by exact filename match."""
-        doc = self.collection.find_one({"filename": filename})
+        doc = self.collection.find_one({"originalName": filename})
         if not doc:
             return None
         if "_id" in doc:

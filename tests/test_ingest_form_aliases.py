@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Regression tests for /ingest multipart form field names."""
 
 from io import BytesIO
@@ -35,8 +39,8 @@ def stub_persistence(monkeypatch: pytest.MonkeyPatch) -> list[object]:
             user_id=request.user_id,
             project_id=request.project_id,
             storage=AssetStorage(
-                raw=StorageInfo(kind="gcs", uri="gs://bucket/uploads/test.tif"),
-                cog=StorageInfo(kind="gcs", uri="gs://bucket/uploads/test.cog.tif"),
+                raw=StorageInfo(uri="gs://bucket/uploads/test.tif", type="image/tiff", crs="EPSG:4326"),
+                cog=StorageInfo(uri="gs://bucket/uploads/test.cog.tif", type="image/tiff", crs="EPSG:4326"),
             ),
             raster=RasterSummary(epsg=4326),
             replaced=False,

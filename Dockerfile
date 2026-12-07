@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for HOB FastAPI Climate Tile Server
+# Multi-stage Dockerfile for e2 Protocol: FastAPI + CesiumJS (Raster), the climate tile server
 # Uses UV for fast dependency installation and smaller final image
 
 # ============================================================================
@@ -56,6 +56,14 @@ COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 # Copy application code
 COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser pyproject.toml ./
+
+# AGPL section 5 wants the licence kept with the code we distribute
+COPY --chown=appuser:appuser LICENSE.md AUTHORS.md ./
+
+# Section 13 offers users the source of the version actually running, so the build
+# has to record which commit that was. Pass --build-arg SOURCE_REVISION=$GITHUB_SHA.
+ARG SOURCE_REVISION=""
+ENV SOURCE_REVISION=${SOURCE_REVISION}
 
 # Create data directory for GCS credentials
 RUN mkdir -p /app/data && chown appuser:appuser /app/data

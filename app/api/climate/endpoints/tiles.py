@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Tile serving endpoints: render PNG tiles from COG-backed climate index assets."""
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from rio_tiler.errors import TileOutsideBounds
 from rio_tiler.models import ImageData
 
 from app.climate_indices import AssetRepository
+from app.climate_indices.blob_storage import to_gdal_path
 from app.core.logging import get_logger
 
 router = APIRouter()
@@ -178,7 +183,7 @@ async def tile_png(
     try:
         _log_gcs_visibility(asset.storage.cog.uri)
         _log_rasterio_runtime(asset.storage.cog.uri)
-        with COGReader(input=asset.storage.cog.uri) as src:  # type: ignore[call-arg]
+        with COGReader(input=to_gdal_path(asset.storage.cog.uri)) as src:  # type: ignore[call-arg]
             tile = src.tile(x, y, z, tilesize=256)
             arr = tile.data[0]
             

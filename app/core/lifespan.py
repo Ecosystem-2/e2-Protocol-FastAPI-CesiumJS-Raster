@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 from contextlib import asynccontextmanager
 import os
 import time
@@ -5,6 +9,7 @@ from typing import Tuple
 
 from fastapi import FastAPI
 
+from app.core import source_offer
 from app.db.mongo import (
     get_async_client,
     close_async_client,
@@ -28,7 +33,8 @@ def _setting(label: str, value: object) -> None:
 
 def _log_runtime_settings() -> None:
     _rule("=")
-    logger.info("  HOB FastAPI - climatology microservice")
+    logger.info("  e2 Protocol: FastAPI + CesiumJS (Raster)")
+    logger.info("  Climatology microservice for the Heart of Borneo project")
     _rule("=")
     logger.info("  RUNTIME SETTINGS")
     _setting("Log level", os.getenv("LOG_LEVEL", "INFO").upper())
@@ -38,6 +44,8 @@ def _log_runtime_settings() -> None:
     _setting("GCS prefix", os.getenv("GCS_PREFIX", "uploads"))
     _setting("Demo API", os.getenv("DEMO_API_BASE") or "(unset)")
     _setting("Cesium token", "set" if os.getenv("CESIUM_ION_TOKEN") else "(unset)")
+    _setting("Source offer", source_offer.source_url() or "(unset)")
+    _setting("Revision", source_offer.revision() or "(unset)")
     _rule()
 
 

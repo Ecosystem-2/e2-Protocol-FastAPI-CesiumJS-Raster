@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 from __future__ import annotations
 
 import json
@@ -9,6 +13,7 @@ from fastapi import HTTPException
 from rasterio.mask import mask
 from shapely.geometry import shape
 
+from app.climate_indices.blob_storage import to_gdal_path
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -22,7 +27,7 @@ def zonal_stats_from_cog(cog_path: str, polygon_geojson: Dict[str, Any]) -> Dict
         raise HTTPException(status_code=400, detail=f"Invalid polygon: {exc}") from exc
 
     try:
-        with rasterio.open(cog_path) as src:
+        with rasterio.open(to_gdal_path(cog_path)) as src:
             clipped, transform = mask(src, [geom], crop=True, nodata=src.nodata)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="COG not found.")
@@ -61,7 +66,7 @@ def extract_pixels_from_cog(
         raise HTTPException(status_code=400, detail=f"Invalid polygon: {exc}") from exc
 
     try:
-        with rasterio.open(cog_path) as src:
+        with rasterio.open(to_gdal_path(cog_path)) as src:
             clipped, transform = mask(src, [geom], crop=True, nodata=src.nodata, filled=False)
             nodata = src.nodata
     except FileNotFoundError:

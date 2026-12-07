@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2025-2026 Ecosystem2 Ltd
+# SPDX-FileCopyrightText: 2025-2026 Yang Zhang
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Polygon selection management endpoints."""
 
 from __future__ import annotations
@@ -10,6 +14,7 @@ from fastapi import APIRouter, Form, HTTPException, Path, Query, status
 from fastapi.responses import Response, JSONResponse
 
 from app.climate_indices import (
+    TimeRange,
     PolygonSelectionRecord,
     PolygonGeometry,
     SelectionStatistics,
@@ -110,7 +115,7 @@ def _build_polygon_with_stats(
     polygon_geojson = polygon_geom.model_dump()
     
     for asset_id in asset_ids:
-        asset, resolved_id = _resolve_asset(asset_id, asset_repo)
+        asset, _ = _resolve_asset(asset_id, asset_repo)
         if not asset:
             logger.warning("Asset not found during selection save: %s", asset_id)
             continue
@@ -119,7 +124,7 @@ def _build_polygon_with_stats(
             stats = zonal_stats_from_cog(asset.storage.cog.uri, polygon_geojson)
 
             statistics.append(SelectionStatistics(
-                asset_ref=resolved_id,  # Always store MongoDB ObjectId
+                asset_ref=asset.raster_id,  # The v1 schema wants the rasterID GUID, not the ObjectId
                 index_type=asset.index_type,
                 units=asset.units,
                 count=stats["count"],
@@ -127,7 +132,7 @@ def _build_polygon_with_stats(
                 max=stats.get("max"),
                 mean=stats.get("mean"),
                 std=stats.get("std"),
-                asset_filename=asset.filename,
+                asset_filename=asset.original_name,
                 time_range=asset.time_range
             ))
         except Exception as exc:
@@ -140,6 +145,26 @@ def _build_polygon_with_stats(
         centroid=centroid,
         statistics=statistics
     )
+
+
+def _selection_metric_and_range(polygons: list[PolygonWithStatistics]) -> tuple[str, Optional[TimeRange]]:
+    """Return the selection's one metric and the span of its assets' time ranges.
+
+    Ranges are expected to differ (baseline vs future periods), so they are widened, not refused.
+    """
+    stats = [s for p in polygons for s in p.statistics]
+    index_types = sorted({s.index_type for s in stats})
+    if len(index_types) != 1:
+        detail = (
+            f"A selection can only hold one metric: {', '.join(index_types)}"
+            if index_types else "No valid statistics computed for provided assets and polygons"
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    starts = [s.time_range.start for s in stats if s.time_range and s.time_range.start]
+    ends = [s.time_range.end for s in stats if s.time_range and s.time_range.end]
+    time_range = TimeRange(start=min(starts, default=None), end=max(ends, default=None))
+    return index_types[0], time_range if (starts or ends) else None
 
 
 # %% ============================================================================
@@ -200,6 +225,9 @@ async def save_selection(
             detail="No valid statistics computed for provided assets and polygons"
         )
 
+    # Refuses mixed metrics before anything is written
+    index_type, time_range = _selection_metric_and_range(polygons_with_stats)
+
     # Build and save PolygonSelectionRecord
     record = PolygonSelectionRecord(
         selection_id=selection_id,
@@ -210,6 +238,8 @@ async def save_selection(
         title=title,
         description=description,
         tags=tag_list,
+        index_type=index_type,
+        time_range=time_range,
         polygons=polygons_with_stats,
     )
     

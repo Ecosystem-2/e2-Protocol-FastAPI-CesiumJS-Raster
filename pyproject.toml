@@ -1,8 +1,10 @@
 [project]
-name = "hob-fastapi-python"
+name = "e2-protocol-fastapi-cesiumjs-raster"
 version = "0.1.0"
-description = "Add your description here"
+description = "Climate-data microservice: ingests GeoTIFF climate-index rasters and serves them as map tiles, zonal statistics and CZML documents for CesiumJS"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE.md"]
 requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.121.1",
@@ -24,3 +26,11 @@ dependencies = [
     "pytest>=9.1.1",
     "PyJWT[crypto]>=2.8.0",
 ]
+
+[tool.pytest.ini_options]
+# The project is virtual, so `app` is never installed into the venv, and pytest's default
+# import mode puts tests/ on sys.path rather than the repository root. Without this, every
+# test that imports the application fails on `No module named 'app'` unless you happen to
+# invoke it as `python -m pytest`.
+pythonpath = ["."]
+testpaths = ["tests"]
