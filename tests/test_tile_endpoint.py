@@ -89,6 +89,20 @@ def test_rescale_priority():
     print("\n✅ All rescale priority tests passed!")
 
 
+
+# ---------------------------------------------------------------------------
+# Concurrency
+# ---------------------------------------------------------------------------
+
+import inspect
+
+from app.api.climate.endpoints import tiles
+
+
+def test_tile_png_is_not_a_coroutine():
+    # A coroutine would hold the event loop through the blocking Mongo and GDAL work
+    assert inspect.iscoroutinefunction(tiles.tile_png) is False
+
 if __name__ == "__main__":
     test_mask_logic()
     print("\n" + "=" * 60 + "\n")
