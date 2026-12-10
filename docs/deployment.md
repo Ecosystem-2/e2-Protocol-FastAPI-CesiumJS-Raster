@@ -186,6 +186,29 @@ Each worker keeps its own GDAL `/vsigs/` cache. A worker that's served a raster 
 COG checksum, and clears its cache when the checksum in Mongo changes, so a re-upload through
 one worker doesn't leave the other serving the old file.
 
+### Converting old uploads to COGs
+
+Uploads before the COG conversion stored a byte copy of the raw file as `.cog.tif`, with no
+internal tiling or overviews. `app/climate_indices/backfill_cogs.py` converts them. It runs
+locally, with a `.env` pointing at production (`MONGO_URI`, `MONGO_DB`, `GCS_BUCKET`,
+`GCS_PREFIX`, `GOOGLE_APPLICATION_CREDENTIALS`):
+
+```bash
+uv run python -m app.climate_indices.backfill_cogs                          # dry run, lists what it would convert
+uv run python -m app.climate_indices.backfill_cogs --raster-id <uuid> --apply
+uv run python -m app.climate_indices.backfill_cogs --limit 5 --apply
+uv run python -m app.climate_indices.backfill_cogs --apply
+```
+
+It picks assets whose `storage.raw.checksum` matches `storage.cog.checksum`, so a rerun only
+picks up what's left. The dry run prints each raster's stored and real CRS and the total bytes
+it would download; anything not really in EPSG:4326 is marked, since its polygon stats change
+once its COG is reprojected. It also counts assets with no `storage.cog` at all, which it
+can't select or convert. With `--apply` it downloads the raw file, converts it, replaces
+the `.cog.tif`, then updates `storage.cog` and corrects `storage.raw.crs`. It refuses to write
+an asset whose `storage.cog.uri` doesn't match the bucket and `GCS_PREFIX` in the `.env`, and
+exits non-zero if anything failed.
+
 ## Branches and images
 
 | Branch | Purpose | Image build |

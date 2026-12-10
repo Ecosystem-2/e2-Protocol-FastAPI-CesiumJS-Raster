@@ -221,6 +221,13 @@ class GCSBlobStore:
         _log_rasterio_visibility(uri)
         return uri
 
+    def read_bytes(self, uri: str) -> bytes:
+        """Download a blob in this bucket by its gs:// URI."""
+        prefix = f"gs://{self.bucket_name}/"
+        if not uri.startswith(prefix):
+            raise ValueError(f"URI {uri} does not belong to bucket {self.bucket_name}")
+        return self._bucket.blob(uri.removeprefix(prefix)).download_as_bytes()
+
     def delete_blob(self, uri: str) -> bool:
         """Delete a blob from GCS by its URI.
 
