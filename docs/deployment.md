@@ -153,6 +153,7 @@ Beyond those: uploads are validated for content type and size, MongoDB connectio
 | `DEMO_API_BASE` | For remote hosts | Public API URL, used by the browser |
 | `CESIUM_ION_TOKEN` | For the demo globe | Cesium Ion access token |
 | `LOG_LEVEL` | No | Defaults to `INFO` |
+| `WEB_CONCURRENCY` | No | Uvicorn worker processes. Set it to the number of CPU cores available. The image defaults to `2`; see below |
 | `SOURCE_URL` | Yes, if network-facing | Where users can get the Corresponding Source. AGPL section 13 is unmet without it |
 | `SOURCE_REVISION` | No | The commit the image was built from. Baked in by CI, not set by hand |
 | `GDAL_DISABLE_READDIR_ON_OPEN` | Recommended | Set to `EMPTY_DIR`; see below |
@@ -173,6 +174,13 @@ Do **not** use `CPL_VSIL_CURL_CACHE_SIZE=0` — GDAL 3.10.x rejects that value a
 falls back to its minimum cache size, so it does not do what it appears to.
 [Troubleshooting](troubleshooting.md#newly-uploaded-files-return-file-not-found-when-serving-tiles)
 covers the symptom in full.
+
+### Workers
+
+Uvicorn reads `WEB_CONCURRENCY` as its number of worker processes. Set it to the number of CPU
+cores available where the service runs; the image defaults to `2`. Each worker loads GDAL and the
+app on its own, at roughly 200 to 400 MB, so check there's memory for them. Set it in the compose `environment`
+to override it without rebuilding.
 
 ## Branches and images
 
