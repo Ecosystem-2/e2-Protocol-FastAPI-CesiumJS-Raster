@@ -10,6 +10,7 @@ import ctypes
 import ctypes.util
 import os
 import pathlib
+import threading
 import uuid
 from typing import Optional
 
@@ -82,6 +83,28 @@ def _clear_gdal_vsi_cache() -> None:
 
     if not cleared:
         logger.warning("Could not clear GDAL VSI cache: no suitable GDAL library found")
+
+
+_seen_checksums: dict[str, str] = {}
+_seen_lock = threading.Lock()
+
+
+def clear_gdal_vsi_cache_if_changed(raster_id: Optional[str], checksum: Optional[str]) -> None:
+    """Clear this worker's GDAL cache if a raster's COG changed since it last opened it.
+
+    The cache is per process, so an upload through another worker, or the backfill,
+    leaves this one reading the old file. Every route that opens a COG calls this
+    first, so a raster seen for the first time can't have stale reads cached.
+    """
+    if not raster_id or not checksum:
+        return
+    with _seen_lock:
+        previous = _seen_checksums.get(raster_id)
+        _seen_checksums[raster_id] = checksum
+        if previous is None or previous == checksum:
+            return
+        logger.info("COG for raster_id=%s changed since last read, clearing GDAL VSI cache", raster_id)
+        _clear_gdal_vsi_cache()
 
 
 def _log_rasterio_visibility(uri: str) -> None:

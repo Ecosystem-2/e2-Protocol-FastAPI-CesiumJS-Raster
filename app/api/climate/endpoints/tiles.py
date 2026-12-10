@@ -19,6 +19,7 @@ from rio_tiler.errors import TileOutsideBounds
 from rio_tiler.models import ImageData
 
 from app.climate_indices import AssetRepository
+from app.climate_indices.blob_storage import clear_gdal_vsi_cache_if_changed
 from app.core.logging import get_logger
 
 router = APIRouter()
@@ -186,6 +187,7 @@ def tile_png(
     try:
         _log_gcs_visibility(asset.storage.cog.uri)
         _log_rasterio_runtime(asset.storage.cog.uri)
+        clear_gdal_vsi_cache_if_changed(raster_id, asset.storage.cog.checksum)
         with COGReader(input=asset.storage.cog.uri) as src:  # type: ignore[call-arg]
             tile = src.tile(x, y, z, tilesize=256)
             arr = tile.data[0]

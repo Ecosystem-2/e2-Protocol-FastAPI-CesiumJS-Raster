@@ -22,6 +22,7 @@ from app.climate_indices import (
     SelectionRepository,
 )
 from app.api.climate.query import zonal_stats_from_cog
+from app.climate_indices.blob_storage import clear_gdal_vsi_cache_if_changed
 from app.core.logging import get_logger
 
 router = APIRouter()
@@ -120,6 +121,7 @@ def _build_polygon_with_stats(
             continue
 
         try:
+            clear_gdal_vsi_cache_if_changed(asset.raster_id, asset.storage.cog.checksum)
             stats = zonal_stats_from_cog(asset.storage.cog.uri, polygon_geojson)
 
             statistics.append(SelectionStatistics(
