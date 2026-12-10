@@ -12,6 +12,7 @@ import os
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import TypeAdapter
+from starlette.concurrency import run_in_threadpool
 
 from app.climate_indices import (
     AssetIngestRequest,
@@ -186,7 +187,8 @@ async def ingest_and_store_climate_index(
     )
 
     blob_store, repo = _initialise_storage()
-    persisted = persist_climate_index(payload, request, blob_store=blob_store, repo=repo)
+    # Storing and converting to a COG blocks for seconds, so it runs in the threadpool to keep tiles serving
+    persisted = await run_in_threadpool(persist_climate_index, payload, request, blob_store=blob_store, repo=repo)
 
     response = AssetIngestResult(asset=request, raster=persisted.raster)
     response_dict = response.model_dump(by_alias=True)
