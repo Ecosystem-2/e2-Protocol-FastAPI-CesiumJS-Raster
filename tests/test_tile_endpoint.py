@@ -91,17 +91,119 @@ def test_rescale_priority():
 
 
 # ---------------------------------------------------------------------------
-# Concurrency
+# Concurrency and the per-worker GDAL cache check
 # ---------------------------------------------------------------------------
 
 import inspect
 
-from app.api.climate.endpoints import tiles
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.climate.endpoints import polygons, tiles
+from app.climate_indices import blob_storage
+from app.climate_indices.models import AssetRecord, AssetStorage, RasterSummary, StorageInfo
+
+CACHE_RASTER_ID = "5c2d8e1f-7a3b-4c9d-a0e1-f2b3c4d5e6f7"
+OLD = "1220" + "1" * 64
+NEW = "1220" + "2" * 64
+
+
+@pytest.fixture
+def clears(monkeypatch):
+    """Count full cache clears, starting each test with a worker that has seen nothing."""
+    calls = []
+    monkeypatch.setattr(blob_storage, "_seen_checksums", {})
+    monkeypatch.setattr(blob_storage, "_clear_gdal_vsi_cache", lambda: calls.append(1))
+    return calls
 
 
 def test_tile_png_is_not_a_coroutine():
     # A coroutine would hold the event loop through the blocking Mongo and GDAL work
     assert inspect.iscoroutinefunction(tiles.tile_png) is False
+
+
+def test_cache_check_first_sight_does_not_clear(clears):
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, OLD)
+    assert clears == []
+
+
+def test_cache_check_same_checksum_does_not_clear(clears):
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, OLD)
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, OLD)
+    assert clears == []
+
+
+def test_cache_check_changed_checksum_clears_once(clears):
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, OLD)
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, NEW)
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, NEW)
+    assert len(clears) == 1
+
+
+def test_cache_check_ignores_a_missing_checksum(clears):
+    # Older records can hold no checksum. Those must never clear, rather than clear on every request
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, None)
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, OLD)
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, None)
+    blob_storage.clear_gdal_vsi_cache_if_changed(CACHE_RASTER_ID, OLD)
+    assert clears == []
+
+
+
+def _cache_asset(checksum: str) -> AssetRecord:
+    uri = f"gs://test-bucket/uploads/{CACHE_RASTER_ID}.cog.tif"
+    return AssetRecord(
+        _id="6566f0c2a1b2c3d4e5f60718",
+        raster_id=CACHE_RASTER_ID,
+        index_type="weather.aridity.ppet",
+        storage=AssetStorage(
+            raw=StorageInfo(uri=uri.replace(".cog.tif", ".tif"), checksum=OLD),
+            cog=StorageInfo(uri=uri, checksum=checksum),
+        ),
+        raster=RasterSummary(),
+    )
+
+
+class _OpenFails:
+    """Stands in for COGReader once the cache check has run; the render itself isn't under test."""
+
+    def __init__(self, *args, **kwargs):
+        raise RuntimeError("no GCS in unit tests")
+
+
+def test_polygon_stats_then_tile_clears_once_on_the_tile(clears, monkeypatch):
+    current = {"asset": _cache_asset(OLD)}
+
+    class _FakeRepo:
+        def get_asset(self, asset_id):
+            return current["asset"]
+
+        def get_asset_by_raster_id(self, raster_id):
+            return current["asset"]
+
+    monkeypatch.setattr(polygons, "AssetRepository", _FakeRepo)
+    monkeypatch.setattr(tiles, "AssetRepository", _FakeRepo)
+    monkeypatch.setattr(polygons, "zonal_stats_from_cog", lambda uri, polygon: {"count": 0})
+    monkeypatch.setattr(tiles, "COGReader", _OpenFails)
+
+    # The routers alone, without the service-token dependency the real app adds
+    app = FastAPI()
+    app.include_router(polygons.router)
+    app.include_router(tiles.router)
+    client = TestClient(app)
+
+    square = '[{"type":"Polygon","coordinates":[[[117.5,4.8],[117.6,4.8],[117.6,4.9],[117.5,4.9],[117.5,4.8]]]}]'
+    response = client.post("/query/polygons/stats", data={"assetIds": CACHE_RASTER_ID, "polygonsGeojson": square})
+    assert response.status_code == 200
+    assert clears == []
+
+    # Re-uploaded or backfilled through another worker
+    current["asset"] = _cache_asset(NEW)
+    response = client.get(f"/tiles/{CACHE_RASTER_ID}/8/200/120.png")
+    assert response.status_code == 500  # _OpenFails, after the check
+    assert len(clears) == 1
+
 
 if __name__ == "__main__":
     test_mask_logic()

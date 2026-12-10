@@ -17,6 +17,7 @@ from fastapi import APIRouter, Form, HTTPException, status
 from fastapi.responses import Response
 
 from app.climate_indices import AssetRepository
+from app.climate_indices.blob_storage import clear_gdal_vsi_cache_if_changed
 from app.api.climate.query import zonal_stats_from_cog, extract_pixels_from_cog
 from app.core.logging import get_logger
 
@@ -132,6 +133,7 @@ def _generate_pixels_csv(assets: dict, polygons: list) -> Response:
     # Extract pixels for each asset and polygon
     for asset_id, asset in assets.items():
         cog_uri = _validate_cog_uri(asset.storage.cog.uri)
+        clear_gdal_vsi_cache_if_changed(asset.raster_id, asset.storage.cog.checksum)
         
         for poly_idx, polygon in enumerate(polygons):
             try:
@@ -186,6 +188,7 @@ def _generate_pixels_json(assets: dict, polygons: list) -> Response:
     
     for asset_id, asset in assets.items():
         cog_uri = _validate_cog_uri(asset.storage.cog.uri)
+        clear_gdal_vsi_cache_if_changed(asset.raster_id, asset.storage.cog.checksum)
         polygon_results = []
         
         for poly_idx, polygon in enumerate(polygons):
@@ -281,6 +284,7 @@ async def query_polygons_stats(
     
     for asset_id, asset in assets.items():
         cog_uri = _validate_cog_uri(asset.storage.cog.uri)
+        clear_gdal_vsi_cache_if_changed(asset.raster_id, asset.storage.cog.checksum)
         polygon_results = []
         
         for idx, polygon in enumerate(polygons):

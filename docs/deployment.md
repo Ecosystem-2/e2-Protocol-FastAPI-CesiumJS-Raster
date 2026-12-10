@@ -182,6 +182,10 @@ cores available where the service runs; the image defaults to `2`. Each worker l
 app on its own, at roughly 200 to 400 MB, so check there's memory for them. Set it in the compose `environment`
 to override it without rebuilding.
 
+Each worker keeps its own GDAL `/vsigs/` cache. A worker that's served a raster remembers its
+COG checksum, and clears its cache when the checksum in Mongo changes, so a re-upload through
+one worker doesn't leave the other serving the old file.
+
 ## Branches and images
 
 | Branch | Purpose | Image build |
