@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import BinaryIO, Union
+from typing import BinaryIO, Optional, Union
+
+from rasterio.io import MemoryFile
 
 from app.core.logging import get_logger
 from app.geotif_converter.raster_io import get_raster_metadata, read_geotiff
@@ -51,23 +53,40 @@ def ingest_upload(source: GeoTiffSource, request: AssetIngestRequest) -> AssetIn
     return AssetIngestResult(asset=request, raster=summary)
 
 
-def build_storage(payload: BytesLike, raw_uri: str, cog_uri: str, raster: RasterSummary) -> AssetStorage:
+def multihash(payload: BytesLike) -> str:
+    # 1220 declares SHA-256 with a 32-byte digest
+    return "1220" + hashlib.sha256(payload).hexdigest()
+
+
+def source_crs(payload: BytesLike) -> tuple[Optional[str], Optional[str]]:
+    """Read the upload's own CRS from its header.
+
+    ingest_upload's RasterSummary describes the raster after reprojection to
+    EPSG:4326, so it can't say what CRS the stored raw file is in.
+    """
+    with MemoryFile(bytes(payload)) as memfile, memfile.open() as src:
+        if src.crs is None:
+            return None, None
+        epsg = src.crs.to_epsg()
+        return (f"EPSG:{epsg}" if epsg else None), src.crs.to_wkt()
+
+
+def build_storage(payload: BytesLike, raw_uri: str, cog_uri: str) -> AssetStorage:
     """Build the raw and COG storage entries in the v1 document shape.
 
     The .cog.tif is a copy of the raw file, so both share a checksum, size and CRS.
-    The checksum is a multihash: 1220 declares SHA-256 with a 32-byte digest.
+    The CRS is the upload's own, read from its header.
     """
-    checksum = "1220" + hashlib.sha256(payload).hexdigest()
-    crs = f"EPSG:{raster.epsg}" if raster.epsg else None
+    crs, crs_wkt = source_crs(payload)
 
     def entry(uri: str) -> StorageInfo:
         return StorageInfo(
             uri=uri,
             type="image/tiff",
-            checksum=checksum,
+            checksum=multihash(payload),
             size_bytes=len(payload),
             crs=crs,
-            crs_wkt=raster.crs_wkt,
+            crs_wkt=crs_wkt,
         )
 
     return AssetStorage(raw=entry(raw_uri), cog=entry(cog_uri))
@@ -96,7 +115,7 @@ def persist_climate_index(
     cog_uri = blob_store.save_bytes(
         payload, blob_id=request.raster_id, suffix=".cog.tif", content_type="image/tiff"
     )
-    storage = build_storage(payload, raw_uri, cog_uri, ingest.raster)
+    storage = build_storage(payload, raw_uri, cog_uri)
 
     record = AssetRecord(
         raster_id=request.raster_id,

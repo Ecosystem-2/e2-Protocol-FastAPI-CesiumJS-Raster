@@ -14,11 +14,13 @@ from datetime import datetime, timezone
 
 from app.climate_indices.asset_service import build_storage
 from app.climate_indices.models import AssetRecord, AssetStyle, RasterSummary, TimeRange
+from tests.rasters import WGS84_ORIGIN, geotiff
 
 WGS84_WKT = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AXIS["Latitude",NORTH],AXIS["Longitude",EAST],AUTHORITY["EPSG","4326"]]'
 RASTER_ID = "d3bc2c5b-691c-4426-acf9-847d71e69997"
 BUCKET = "gs://unstable-e2-insight/uploads"
-PAYLOAD = b"fake-tiff-bytes"
+# A real EPSG:4326 GeoTIFF, since build_storage reads the raw CRS from its header
+PAYLOAD = geotiff("EPSG:4326", 16, origin=WGS84_ORIGIN)
 
 ASSET_KEYS = {
     "_id", "rasterID", "projectID", "userID", "title", "indexType", "units", "storage", "visability",
@@ -49,7 +51,7 @@ def _document() -> dict:
         "std": 1.5237550735473633,
         "time_extent": {"start": "2041-01-01", "end": "2070-12-31"},
     })
-    storage = build_storage(PAYLOAD, f"{BUCKET}/{RASTER_ID}.tif", f"{BUCKET}/{RASTER_ID}.cog.tif", raster)
+    storage = build_storage(PAYLOAD, f"{BUCKET}/{RASTER_ID}.tif", f"{BUCKET}/{RASTER_ID}.cog.tif")
     record = AssetRecord(
         raster_id=RASTER_ID,
         index_type="weather.aridity.ppet",
@@ -120,3 +122,10 @@ def test_raster_keys_are_all_in_raster_info():
     assert "timeExtent" not in raster
     assert set(raster["sizes"]) <= {"band", "x", "y"}
     assert set(raster["bounds"]) <= {"left", "bottom", "right", "top"}
+
+
+def test_raw_crs_is_the_uploads_own():
+    # The RasterSummary describes the raster after reprojection to EPSG:4326, so the header is read instead
+    utm = geotiff("EPSG:32650", 16)
+    storage = build_storage(utm, f"{BUCKET}/{RASTER_ID}.tif", f"{BUCKET}/{RASTER_ID}.cog.tif")
+    assert storage.raw.crs == "EPSG:32650"
