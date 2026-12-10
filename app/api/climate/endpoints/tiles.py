@@ -145,7 +145,7 @@ def _rescale_array(arr: np.ndarray, valid_mask: np.ndarray, vmin: float, vmax: f
     summary="Serve a tile for an asset (COG-backed).",
     description="Lightweight tile endpoint using rio-tiler; resolves COG URI from Mongo by rasterID.",
 )
-async def tile_png(
+def tile_png(
     raster_id: str = Path(..., description="UUID rasterID of the asset"),
     z: int = Path(..., description="Tile zoom level"),
     x: int = Path(..., description="Tile x coordinate"),
@@ -161,7 +161,11 @@ async def tile_png(
     scaleMax: Optional[float] = Query(None, description="Scale maximum (camelCase)"),
     max: Optional[float] = Query(None, alias="max", description="Scale maximum (short)"),
 ) -> Response:
-    """Serve a PNG tile for a raster asset with proper transparency and colour mapping."""
+    """Serve a PNG tile for a raster asset with proper transparency and colour mapping.
+
+    A plain def, so FastAPI runs the blocking Mongo and GDAL work in its threadpool
+    and tiles render in parallel instead of queueing on the event loop.
+    """
     # Resolve query params (accept multiple naming conventions)
     resolved_colormap = colormap_name or colormapName or colourMap or "viridis"
     resolved_scale_min = scale_min if scale_min is not None else (scaleMin if scaleMin is not None else min)
