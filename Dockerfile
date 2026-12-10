@@ -83,5 +83,9 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/docs').read()"
 
+# Uvicorn reads WEB_CONCURRENCY as its worker count. Set it to the CPU cores available where this runs,
+# and compose can override it without rebuilding the image
+ENV WEB_CONCURRENCY=2
+
 # Run the application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
