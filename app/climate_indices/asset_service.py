@@ -26,6 +26,7 @@ from app.climate_indices.models import (
 )
 from app.climate_indices.asset_repository import AssetRepository
 from app.climate_indices.blob_storage import GCSBlobStore
+from app.climate_indices.cog import CogResult, to_cog
 
 PathLike = Union[str, Path]
 BytesLike = Union[bytes, bytearray, memoryview]
@@ -71,25 +72,47 @@ def source_crs(payload: BytesLike) -> tuple[Optional[str], Optional[str]]:
         return (f"EPSG:{epsg}" if epsg else None), src.crs.to_wkt()
 
 
-def build_storage(payload: BytesLike, raw_uri: str, cog_uri: str) -> AssetStorage:
+def build_storage(payload: BytesLike, raw_uri: str, cog: CogResult, cog_uri: str) -> AssetStorage:
     """Build the raw and COG storage entries in the v1 document shape.
 
-    The .cog.tif is a copy of the raw file, so both share a checksum, size and CRS.
-    The CRS is the upload's own, read from its header.
+    The raw entry describes the upload; the COG entry describes the converted file,
+    or matches the raw entry exactly when conversion fell back to the upload's bytes.
+    The checksum is a multihash, so matching checksums mark a COG still to convert.
     """
-    crs, crs_wkt = source_crs(payload)
+    raw_crs, raw_crs_wkt = source_crs(payload)
+    raw = StorageInfo(
+        uri=raw_uri,
+        type="image/tiff",
+        checksum=multihash(payload),
+        size_bytes=len(payload),
+        crs=raw_crs,
+        crs_wkt=raw_crs_wkt,
+    )
+    cog_entry = StorageInfo(
+        uri=cog_uri,
+        type="image/tiff",
+        checksum=multihash(cog.payload),
+        size_bytes=len(cog.payload),
+        crs=cog.crs,
+        crs_wkt=cog.crs_wkt,
+    )
+    return AssetStorage(raw=raw, cog=cog_entry)
 
-    def entry(uri: str) -> StorageInfo:
-        return StorageInfo(
-            uri=uri,
-            type="image/tiff",
-            checksum=multihash(payload),
-            size_bytes=len(payload),
-            crs=crs,
-            crs_wkt=crs_wkt,
+
+def convert_or_fallback(payload: BytesLike, raster_id: Optional[str]) -> CogResult:
+    """Convert to a COG, or return the upload unchanged if that fails.
+
+    The upload mustn't fail because of the conversion step. A fallback keeps the
+    raw and COG checksums equal, which puts it in the next backfill.
+    """
+    try:
+        return to_cog(payload)
+    except Exception as exc:
+        logger.warning(
+            "COG conversion failed for raster_id=%s, storing raw bytes as .cog.tif: %s", raster_id, exc
         )
-
-    return AssetStorage(raw=entry(raw_uri), cog=entry(cog_uri))
+        crs, crs_wkt = source_crs(payload)
+        return CogResult(payload=bytes(payload), crs=crs, crs_wkt=crs_wkt)
 
 
 def persist_climate_index(
@@ -112,10 +135,11 @@ def persist_climate_index(
     raw_uri = blob_store.save_bytes(
         payload, blob_id=request.raster_id, suffix=".tif", content_type="image/tiff"
     )
+    cog = convert_or_fallback(payload, request.raster_id)
     cog_uri = blob_store.save_bytes(
-        payload, blob_id=request.raster_id, suffix=".cog.tif", content_type="image/tiff"
+        cog.payload, blob_id=request.raster_id, suffix=".cog.tif", content_type="image/tiff"
     )
-    storage = build_storage(payload, raw_uri, cog_uri)
+    storage = build_storage(payload, raw_uri, cog, cog_uri)
 
     record = AssetRecord(
         raster_id=request.raster_id,

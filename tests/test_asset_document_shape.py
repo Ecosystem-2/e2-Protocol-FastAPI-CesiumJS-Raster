@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timezone
 
 from app.climate_indices.asset_service import build_storage
+from app.climate_indices.cog import CogResult
 from app.climate_indices.models import AssetRecord, AssetStyle, RasterSummary, TimeRange
 from tests.rasters import WGS84_ORIGIN, geotiff
 
@@ -51,7 +52,9 @@ def _document() -> dict:
         "std": 1.5237550735473633,
         "time_extent": {"start": "2041-01-01", "end": "2070-12-31"},
     })
-    storage = build_storage(PAYLOAD, f"{BUCKET}/{RASTER_ID}.tif", f"{BUCKET}/{RASTER_ID}.cog.tif")
+    # The fallback COG copies the upload, so both entries share one checksum, size and CRS
+    cog = CogResult(payload=PAYLOAD, crs="EPSG:4326", crs_wkt=WGS84_WKT)
+    storage = build_storage(PAYLOAD, f"{BUCKET}/{RASTER_ID}.tif", cog, f"{BUCKET}/{RASTER_ID}.cog.tif")
     record = AssetRecord(
         raster_id=RASTER_ID,
         index_type="weather.aridity.ppet",
@@ -127,5 +130,6 @@ def test_raster_keys_are_all_in_raster_info():
 def test_raw_crs_is_the_uploads_own():
     # The RasterSummary describes the raster after reprojection to EPSG:4326, so the header is read instead
     utm = geotiff("EPSG:32650", 16)
-    storage = build_storage(utm, f"{BUCKET}/{RASTER_ID}.tif", f"{BUCKET}/{RASTER_ID}.cog.tif")
+    cog = CogResult(payload=PAYLOAD, crs="EPSG:4326", crs_wkt=WGS84_WKT)
+    storage = build_storage(utm, f"{BUCKET}/{RASTER_ID}.tif", cog, f"{BUCKET}/{RASTER_ID}.cog.tif")
     assert storage.raw.crs == "EPSG:32650"
