@@ -21,7 +21,7 @@ def _asset(raster_id, index_type, start_year, end_year):
     return SimpleNamespace(
         id=raster_id, raster_id=raster_id, index_type=index_type, units="mm", original_name=f"{raster_id}.tif",
         time_range=TimeRange(start=datetime(start_year, 1, 1), end=datetime(end_year, 12, 31)),
-        storage=SimpleNamespace(cog=SimpleNamespace(uri=f"gs://bucket/uploads/{raster_id}.cog.tif")),
+        storage=SimpleNamespace(cog=SimpleNamespace(uri=f"gs://bucket/uploads/{raster_id}.cog.tif", checksum=None)),
     )
 
 

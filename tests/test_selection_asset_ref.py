@@ -20,7 +20,7 @@ ASSET = SimpleNamespace(
     units="mm",
     original_name="segama.tif",
     time_range=None,
-    storage=SimpleNamespace(cog=SimpleNamespace(uri=f"gs://bucket/uploads/{RASTER_ID}.cog.tif")),
+    storage=SimpleNamespace(cog=SimpleNamespace(uri=f"gs://bucket/uploads/{RASTER_ID}.cog.tif", checksum=None)),
 )
 
 
